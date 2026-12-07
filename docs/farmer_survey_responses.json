@@ -1,0 +1,35 @@
+[
+  {
+    "farmer_name": "Muniraju K.",
+    "village_taluk": "Harohalli, Kanakapura Taluk",
+    "plot_size_acres": 1.5,
+    "soil_type": "Red sandy loam (Kempu mannu)",
+    "recommended_crop": "Pigeonpeas (Tur)",
+    "explanation_clarity_score": 5,
+    "practical_relevance_score": 5,
+    "input_savings_confidence": 4,
+    "farmer_feedback": "The explanation clearly stated why pigeonpeas fit my low rainfall and phosphorus levels. Usually testing cards just give numbers I cannot read; this tells me in plain words."
+  },
+  {
+    "farmer_name": "Siddaramaiah B.",
+    "village_taluk": "Kengeri Hobli, Bengaluru South",
+    "plot_size_acres": 2.0,
+    "soil_type": "Gravelly red loam",
+    "recommended_crop": "Grapes (Bengaluru Blue)",
+    "explanation_clarity_score": 4,
+    "practical_relevance_score": 5,
+    "input_savings_confidence": 4,
+    "farmer_feedback": "Understood why potassium was highlighted. Advised me not to add more nitrogen DAP which saves me money per bag."
+  },
+  {
+    "farmer_name": "Rathnamma",
+    "village_taluk": "Maralawadi, Kanakapura Taluk",
+    "plot_size_acres": 1.0,
+    "soil_type": "Clay loam patch near stream",
+    "recommended_crop": "Chickpea",
+    "explanation_clarity_score": 5,
+    "practical_relevance_score": 4,
+    "input_savings_confidence": 5,
+    "farmer_feedback": "The drought-hardy guidance helped me choose chickpea over water-hungry paddy for the rabi cycle."
+  }
+]

@@ -1,0 +1,24 @@
+{
+  "Gaussian_Naive_Bayes": {
+    "cv_accuracy_mean": 0.9948863636363636,
+    "cv_accuracy_std": 0.004175266607016787,
+    "cv_f1_macro_mean": 0.9948713284300658,
+    "cv_f1_macro_std": 0.004192097445921013,
+    "test_accuracy": 0.9954545454545455,
+    "test_macro_f1": 0.9954431533378901,
+    "test_weighted_f1": 0.9954431533378901,
+    "test_macro_precision": 0.9958677685950413,
+    "test_macro_recall": 0.9954545454545454
+  },
+  "Random_Forest": {
+    "cv_accuracy_mean": 0.9943181818181819,
+    "cv_accuracy_std": 0.005081972676135881,
+    "cv_f1_macro_mean": 0.994292488743721,
+    "cv_f1_macro_std": 0.005116989607868357,
+    "test_accuracy": 0.9954545454545455,
+    "test_macro_f1": 0.9954517027687758,
+    "test_weighted_f1": 0.9954517027687759,
+    "test_macro_precision": 0.9956709956709957,
+    "test_macro_recall": 0.9954545454545454
+  }
+}
