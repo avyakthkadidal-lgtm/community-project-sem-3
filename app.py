@@ -22,7 +22,18 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.explainability import SIMPLE_FEATURE_LABELS
+from src.map_component import render_plot_map
 from src.predictor import CropPredictor
+from src.regions import (
+    DEFAULT_MAP_CENTER,
+    DEFAULT_MAP_ZOOM,
+    DEFAULT_PLOT_PARAMS,
+    PRESETS,
+    REGION_BY_ID,
+    REGION_BY_PRESET,
+    REGIONS,
+    find_nearest_region,
+)
 
 # Page Setup
 st.set_page_config(
@@ -218,55 +229,101 @@ st.session_state.setdefault("simplify_mode", False)
 predictor = get_predictor()
 metrics, per_crop_df, fi_df = load_eval_data()
 
-# Agro-Climatic Presets for Smallholders
-PRESETS = {
-    "Select a preset or customize manually...": None,
-    "📍 Bengaluru South: Peri-Urban Sandy Loam (Grapes / Papaya)": {
-        "N": 35.0,
-        "P": 130.0,
-        "K": 200.0,
-        "temperature": 23.5,
-        "humidity": 81.0,
-        "ph": 6.1,
-        "rainfall": 68.0,
-    },
-    "📍 Kanakapura Taluk: Semi-Arid Rainfed Belt (Pigeonpeas / Pulses)": {
-        "N": 20.0,
-        "P": 65.0,
-        "K": 20.0,
-        "temperature": 28.5,
-        "humidity": 48.0,
-        "ph": 6.2,
-        "rainfall": 145.0,
-    },
-    "📍 Cauvery River Basin: Wetland Irrigated (Paddy Rice / Banana)": {
-        "N": 85.0,
-        "P": 45.0,
-        "K": 40.0,
-        "temperature": 24.5,
-        "humidity": 82.0,
-        "ph": 6.5,
-        "rainfall": 205.0,
-    },
-    "📍 Karnataka Coastal Laterite: High Rainfall (Coconut)": {
-        "N": 22.0,
-        "P": 18.0,
-        "K": 30.0,
-        "temperature": 27.2,
-        "humidity": 95.0,
-        "ph": 5.9,
-        "rainfall": 175.0,
-    },
-    "📍 Drought-Prone Dryland: Low Soil Moisture (Mothbeans / Mung)": {
-        "N": 15.0,
-        "P": 40.0,
-        "K": 20.0,
-        "temperature": 29.0,
-        "humidity": 45.0,
-        "ph": 7.0,
-        "rainfall": 48.0,
-    },
-}
+def _apply_region_to_state(
+    region: dict | None,
+    *,
+    lat: float | None = None,
+    lon: float | None = None,
+    is_custom: bool = False,
+    dist_km: float | None = None,
+    bump_focus: bool = False,
+):
+    """Synchronizes regional preset, soil/climate sliders, and map selection state."""
+    params = region["params"] if region else DEFAULT_PLOT_PARAMS
+    st.session_state["preset_selection"] = (
+        region["preset_label"] if region else "Select a preset or customize manually..."
+    )
+    st.session_state["slider_N"] = float(params["N"])
+    st.session_state["slider_P"] = float(params["P"])
+    st.session_state["slider_K"] = float(params["K"])
+    st.session_state["slider_ph"] = float(params["ph"])
+    st.session_state["slider_temperature"] = float(params["temperature"])
+    st.session_state["slider_humidity"] = float(params["humidity"])
+    st.session_state["slider_rainfall"] = float(params["rainfall"])
+
+    st.session_state["selected_region_id"] = region["id"] if region else None
+    st.session_state["selected_lat"] = lat
+    st.session_state["selected_lon"] = lon
+    st.session_state["is_custom_pin"] = is_custom
+    st.session_state["custom_dist_km"] = dist_km
+    if bump_focus:
+        st.session_state["map_focus_nonce"] = st.session_state.get("map_focus_nonce", 0) + 1
+
+
+def _init_plot_state():
+    """Initializes widget & map session state before sidebar widgets are rendered."""
+    if "slider_N" not in st.session_state:
+        _apply_region_to_state(None, lat=None, lon=None, is_custom=False, dist_km=None, bump_focus=False)
+        st.session_state.setdefault("map_focus_nonce", 0)
+        st.session_state.setdefault("last_map_click_id", None)
+
+    pending = st.session_state.pop("_pending_map_selection", None)
+    if isinstance(pending, dict):
+        mode = pending.get("mode")
+        if mode == "zone" and pending.get("region_id") in REGION_BY_ID:
+            region = REGION_BY_ID[pending["region_id"]]
+            _apply_region_to_state(
+                region,
+                lat=region["lat"],
+                lon=region["lon"],
+                is_custom=False,
+                dist_km=None,
+                bump_focus=False,
+            )
+        elif pending.get("lat") is not None and pending.get("lon") is not None:
+            lat = float(pending["lat"])
+            lon = float(pending["lon"])
+            nearest_region, dist_km = find_nearest_region(lat, lon)
+            _apply_region_to_state(
+                nearest_region,
+                lat=lat,
+                lon=lon,
+                is_custom=True,
+                dist_km=dist_km,
+                bump_focus=False,
+            )
+
+
+def _on_sidebar_preset_change():
+    chosen = st.session_state.get("preset_selection")
+    region = REGION_BY_PRESET.get(chosen)
+    if region:
+        _apply_region_to_state(
+            region,
+            lat=region["lat"],
+            lon=region["lon"],
+            is_custom=False,
+            dist_km=None,
+            bump_focus=True,
+        )
+    else:
+        _apply_region_to_state(None, lat=None, lon=None, is_custom=False, dist_km=None, bump_focus=True)
+
+
+def _on_area_button_click(region_id: str):
+    region = REGION_BY_ID.get(region_id)
+    if region:
+        _apply_region_to_state(
+            region,
+            lat=region["lat"],
+            lon=region["lon"],
+            is_custom=False,
+            dist_km=None,
+            bump_focus=True,
+        )
+
+
+_init_plot_state()
 
 # Sidebar - Plot Parameters
 st.sidebar.image(
@@ -281,19 +338,9 @@ st.sidebar.markdown(
 preset_selection = st.sidebar.selectbox(
     "Quick Regional Presets:",
     list(PRESETS.keys()),
-    index=0,
+    key="preset_selection",
+    on_change=_on_sidebar_preset_change,
 )
-
-# Apply defaults if preset chosen
-preset_vals = PRESETS.get(preset_selection) or {
-    "N": 80.0,
-    "P": 40.0,
-    "K": 40.0,
-    "temperature": 25.0,
-    "humidity": 80.0,
-    "ph": 6.5,
-    "rainfall": 180.0,
-}
 
 st.sidebar.markdown("---")
 st.sidebar.subheader("1. Soil Chemistry (NPK & pH)")
@@ -301,32 +348,32 @@ nitrogen = st.sidebar.slider(
     "Nitrogen (N) [kg/ha]:",
     min_value=0.0,
     max_value=140.0,
-    value=float(preset_vals["N"]),
     step=1.0,
+    key="slider_N",
     help="Available soil nitrogen measured in kg/hectare (Soil Health Card)",
 )
 phosphorus = st.sidebar.slider(
     "Phosphorus (P) [kg/ha]:",
     min_value=5.0,
     max_value=145.0,
-    value=float(preset_vals["P"]),
     step=1.0,
+    key="slider_P",
     help="Available soil phosphorus (P2O5 equivalent)",
 )
 potassium = st.sidebar.slider(
     "Potassium (K) [kg/ha]:",
     min_value=5.0,
     max_value=205.0,
-    value=float(preset_vals["K"]),
     step=1.0,
+    key="slider_K",
     help="Available soil potassium (K2O equivalent)",
 )
 soil_ph = st.sidebar.slider(
     "Soil pH Reaction:",
     min_value=3.5,
     max_value=10.0,
-    value=float(preset_vals["ph"]),
     step=0.1,
+    key="slider_ph",
     help="Acidity or alkalinity measure of soil solution",
 )
 
@@ -336,24 +383,24 @@ temperature = st.sidebar.slider(
     "Ambient Temperature (°C):",
     min_value=8.0,
     max_value=45.0,
-    value=float(preset_vals["temperature"]),
     step=0.5,
+    key="slider_temperature",
     help="Mean seasonal temperature in crop canopy",
 )
 humidity = st.sidebar.slider(
     "Relative Humidity (%):",
     min_value=14.0,
     max_value=100.0,
-    value=float(preset_vals["humidity"]),
     step=0.5,
+    key="slider_humidity",
     help="Mean relative atmospheric humidity",
 )
 rainfall = st.sidebar.slider(
     "Seasonal Rainfall (mm):",
     min_value=20.0,
     max_value=300.0,
-    value=float(preset_vals["rainfall"]),
     step=1.0,
+    key="slider_rainfall",
     help="Cumulative seasonal precipitation or equivalent irrigation",
 )
 
@@ -443,6 +490,60 @@ user_input_dict = {
 # TAB 1: RECOMMENDATIONS & XAI
 # -------------------------------------------------------------
 with tab_recs:
+    with st.expander("🗺️ Interactive Plot & Area Selector Map (Pan, Zoom & Click to Select)", expanded=True):
+        st.caption(
+            "Drag or zoom to explore Karnataka, **click any zone or point on the map** to load its soil & climate profile, "
+            "or **click an area button below** (or use the sidebar preset) to jump to it on the map."
+        )
+        area_cols = st.columns(len(REGIONS))
+        active_region_id = st.session_state.get("selected_region_id")
+        for idx, reg in enumerate(REGIONS):
+            is_selected = reg["id"] == active_region_id and not st.session_state.get("is_custom_pin", False)
+            area_cols[idx].button(
+                f"📍 {reg['short_name']}",
+                key=f"area_btn_{reg['id']}",
+                on_click=_on_area_button_click,
+                args=(reg["id"],),
+                type="primary" if is_selected else "secondary",
+                use_container_width=True,
+                help=f"{reg['subtitle']} • {reg['soil_type']}",
+            )
+
+        map_result = render_plot_map(
+            regions=REGIONS,
+            default_center=DEFAULT_MAP_CENTER,
+            default_zoom=DEFAULT_MAP_ZOOM,
+            selected_region_id=st.session_state.get("selected_region_id"),
+            selected_lat=st.session_state.get("selected_lat"),
+            selected_lon=st.session_state.get("selected_lon"),
+            is_custom_pin=st.session_state.get("is_custom_pin", False),
+            focus_nonce=st.session_state.get("map_focus_nonce", 0),
+        )
+
+        sel = getattr(map_result, "selection", None)
+        if isinstance(sel, dict) and sel.get("click_id"):
+            if sel["click_id"] != st.session_state.get("last_map_click_id"):
+                st.session_state["last_map_click_id"] = sel["click_id"]
+                st.session_state["_pending_map_selection"] = sel
+                st.rerun()
+
+        if active_region_id and active_region_id in REGION_BY_ID:
+            reg_info = REGION_BY_ID[active_region_id]
+            lat_val = st.session_state.get("selected_lat")
+            lon_val = st.session_state.get("selected_lon")
+            if st.session_state.get("is_custom_pin") and lat_val is not None and lon_val is not None:
+                dist_km = st.session_state.get("custom_dist_km")
+                st.info(
+                    f"📌 **Selected Map Point:** `{lat_val:.4f}°N, {lon_val:.4f}°E` — "
+                    f"Nearest agro-climatic zone: **{reg_info['short_name']}** ({dist_km} km away, {reg_info['soil_type']}). "
+                    f"Baseline sliders updated; fine-tune them in the sidebar if you have Soil Health Card values."
+                )
+            else:
+                st.success(
+                    f"📍 **Active Area:** **{reg_info['short_name']}** — {reg_info['subtitle']} | "
+                    f"Soil: {reg_info['soil_type']} (`{reg_info['lat']:.3f}°N, {reg_info['lon']:.3f}°E`)"
+                )
+
     pred_res = predictor.predict(
         input_dict=user_input_dict,
         model_type=selected_model,
